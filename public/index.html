@@ -919,40 +919,101 @@
 </head>
 <body>
     <style>
-        body.admin-mode { justify-content: flex-start; }
+        body.admin-mode { justify-content: flex-start; background: #090f1b; padding: 0; }
         body.admin-mode > :not(#admin-panel):not(script):not(style),
         #admin-panel [hidden], #admin-panel[hidden], #video-container[hidden] { display: none !important; }
-        #admin-panel { width: min(1180px, 100%); padding: clamp(6px, 2vw, 26px); overflow-wrap: anywhere; }
-        #admin-panel :is(header, nav, .actions) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-        #admin-panel header { margin-bottom: 22px; }
-        #admin-panel h1 { margin: 0 auto 0 0; font-size: 24px; }
-        #admin-panel h2 { font-size: 18px; margin: 12px 0; }
-        #admin-panel a { color: #8cbdff; }
-        #admin-panel button { width: auto; padding: 10px 14px; font-size: 14px; }
-        #admin-panel button.danger { background: #962f44; }
+        #admin-panel {
+            --line: #243248;
+            --surface: #101a2b;
+            --muted: #a1b2cb;
+            --mint: #6de3c5;
+            width: min(1390px, 100%);
+            padding: 22px clamp(14px, 3vw, 44px) 48px;
+            color: #edf4ff;
+            overflow-wrap: anywhere;
+            line-height: 1.55;
+            text-align: right;
+            color-scheme: dark;
+        }
+        #admin-panel :is(header, .actions, .watch-bar, .room-row, .metric) {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        }
+        #admin-panel header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 22px; }
+        #admin-panel h1 { color: inherit; margin: 0 0 0 auto; font-size: 23px; display: flex; align-items: center; gap: 12px; }
+        #admin-panel h1 b { color: var(--mint); font-size: 20px; }
+        #admin-panel h2 { font-size: 18px; margin: 0 0 12px; color: inherit; }
+        #admin-panel a { color: #9fc4ff; text-underline-offset: 4px; }
+        #admin-panel a:hover { color: white; }
+        #admin-panel button { width: auto; padding: 9px 14px; min-height: 40px; font-size: 14px; border-radius: 10px; background: #223451; color: #deebff; }
+        #admin-panel button:hover { background: #30476b; }
+        #admin-panel :focus-visible { outline: 2px solid #80d9ff; outline-offset: 2px; }
+        #admin-panel button.danger { background: #321f30; color: #ffb0bd; border: 1px solid #583042; }
+        #admin-panel button.danger:hover { background: #542537; }
         #admin-panel button:disabled { opacity: .55; }
-        #admin-panel :is(input,select) { background: #0b1222; color: white; border: 1px solid #344464; border-radius: 10px; font-size: 16px; padding: 12px; min-width: 0; flex: 1; color-scheme: dark; margin: 0; }
-        #admin-panel :is(form,article,aside) { background: #10192b; border: 1px solid #25344d; border-radius: 18px; padding: 18px; min-width: 0; }
-        #admin-login { display: grid; gap: 14px; max-width: 410px; margin: 10vh auto 0; }
-        #admin-panel label { display: grid; gap: 6px; }
-        #admin-panel small { display: block; color: #acbbcf; margin: 6px 0; }
-        #admin-error { color: #ffadb7; margin: 12px 0; }
-        #admin-panel .columns { display: grid; grid-template-columns: minmax(245px, 32%) 1fr; gap: 16px; margin-top: 16px; }
-        #admin-rooms { max-height: 72vh; overflow: auto; }
-        #admin-rooms button { display: block; text-align: right; background: transparent; width: 100%; margin-bottom: 6px; }
-        #admin-rooms button[aria-pressed=true] { background: #22477c; }
-        #admin-panel .entry { border-top: 1px solid #293954; padding: 12px 0; white-space: pre-wrap; }
-        #admin-panel .live { color: #52e4b7; }
-        #admin-panel .log { max-height: 44vh; overflow-y: auto; }
-        @media (max-width: 720px) {
-            #admin-panel .columns { grid-template-columns: 1fr; }
-            #admin-rooms { max-height: 32vh; }
-            #admin-panel nav > * { flex-basis: 100%; width: 100%; }
+        #admin-panel :is(input,select) {
+            width: 100%; min-width: 0; background: #0b1423; color: white; border: 1px solid #344464;
+            border-radius: 10px; font-size: 16px; padding: 11px; margin: 0; height: 48px;
+        }
+        #admin-panel :is(form, .card, aside, .metric, nav, #admin-watch) {
+            background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; min-width: 0;
+        }
+        #admin-login { display: grid; gap: 17px; max-width: 420px; margin: 10vh auto 0; padding: 28px; }
+        #admin-panel label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 14px; }
+        #admin-panel small { display: block; color: var(--muted); font-size: 13px; margin: 4px 0; }
+        #admin-error:not(:empty) { color: #ffadb7; margin: 12px 0; }
+        #admin-panel :is(.metrics,nav,.columns,.logs) { display: grid; gap: 14px; }
+        #admin-panel .metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+        #admin-panel .metric { flex-wrap: nowrap; padding: 16px; gap: 14px; }
+        #admin-panel .metric strong { font-size: 27px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+        #admin-panel .metric i { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 13px; background: #1c3150; color: #91bcff; }
+        #admin-panel .metric:nth-child(2) i { color: var(--mint); background: #123633; }
+        #admin-panel .metric:nth-child(3) i { color: #c7afff; background: #322952; }
+        #admin-panel .metric:nth-child(4) i { color: #ffbe8e; background: #402f28; }
+        #admin-panel nav { grid-template-columns: 2fr 1fr 1fr auto; margin: 16px 0; align-items: end; }
+        #admin-panel nav button { height: 48px; }
+        #admin-panel .columns { grid-template-columns: minmax(280px, 28%) minmax(0, 1fr); align-items: start; }
+        #admin-panel :is(article, #admin-detail) { min-width: 0; }
+        #admin-panel .logs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; }
+        #admin-panel .log { max-height: 55vh; overflow-y: auto; scrollbar-color: #394d68 transparent; }
+        #admin-panel .entry { padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; }
+        #admin-panel .entry p { white-space: pre-wrap; color: #e7eefe; }
+        #admin-panel .entry a { font-weight: 700; }
+        #admin-panel .entry button { margin-top: 6px; }
+        #admin-panel .actions { margin-top: 16px; }
+        #admin-rooms { max-height: 72vh; overflow-y: auto; }
+        #admin-panel .room-row { gap: 6px; padding: 10px; border: 1px solid transparent; border-bottom-color: var(--line); border-radius: 12px; }
+        #admin-panel .room-row.chosen { border-color: #40608d; background: #172943; }
+        #admin-panel .room-row .choose { display: block; padding: 2px; flex: 1 1 130px; min-width: 0; background: transparent; text-align: right; font-size: 16px; }
+        #admin-panel .room-row .choose:hover { color: #9fc4ff; }
+        #admin-panel .live { color: var(--mint); }
+        #admin-panel .blocked { color: #ff9dac; }
+        #admin-panel .room-row .spectate, #admin-login button { color: #05241e; background: var(--mint); }
+        #admin-panel .room-row .spectate:hover, #admin-login button:hover { background: #9bf4df; }
+        #admin-panel #admin-watch { margin-bottom: 14px; }
+        #admin-panel .watch-bar { justify-content: space-between; margin-bottom: 12px; color: var(--mint); }
+        #admin-screen:not(:empty) { aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #05090e; }
+        #admin-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+        @media (max-width: 970px) {
+            #admin-panel .logs { grid-template-columns: 1fr; }
+            #admin-panel .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        }
+        @media (max-width: 760px) {
+            #admin-panel .columns { grid-template-columns: minmax(0,1fr); }
+            #admin-panel nav { grid-template-columns: 1fr 1fr; padding: 12px; }
+            #admin-panel nav :is(label:first-child,button) { grid-column: 1/-1; }
+            #admin-panel .metrics { gap: 9px; }
+            #admin-panel .metric { padding: 10px; gap: 8px; }
+            #admin-panel .metric i { width: 30px; height: 34px; }
+            #admin-panel .metric strong { font-size: 22px; }
+            #admin-panel h1 { width: 100%; }
+            #admin-panel header { justify-content: space-between; }
+            #admin-rooms { max-height: 34vh; }
+            #admin-panel :is(aside, .card, #admin-watch) { padding: 12px; }
         }
     </style>
     <main id="admin-panel" dir="rtl" lang="ar" hidden>
         <header>
-            <h1>إدارة WatchCall</h1>
+            <h1><b>WatchCall</b> لوحة الإدارة</h1>
             <a href="#/">العودة للرئيسية</a>
             <button id="admin-logout" hidden>تسجيل الخروج</button>
         </header>
@@ -964,17 +1025,35 @@
             <button type="submit">تسجيل الدخول</button>
         </form>
         <section id="admin-board" hidden>
-            <nav>
-                <input type="search" id="admin-query" placeholder="الغرفة، الاسم، الرسالة أو الفيديو" aria-label="بحث">
-                <input type="date" id="admin-date" aria-label="تاريخ النشاط">
-                <select id="admin-status" aria-label="حالة الغرفة">
+            <div class="metrics">
+                <div class="metric"><i><span data-lucide="layers"></span></i><div><small>إجمالي الغرف</small><strong id="total-rooms">0</strong></div></div>
+                <div class="metric"><i><span data-lucide="radio"></span></i><div><small>غرف نشطة</small><strong id="live-rooms">0</strong></div></div>
+                <div class="metric"><i><span data-lucide="message-circle"></span></i><div><small>الرسائل</small><strong id="total-messages">0</strong></div></div>
+                <div class="metric"><i><span data-lucide="video"></span></i><div><small>الفيديوهات</small><strong id="total-videos">0</strong></div></div>
+            </div>
+            <nav aria-label="تصفية الغرف">
+                <label>بحث<input type="search" id="admin-query" placeholder="الغرفة، الاسم، الرسالة أو الفيديو"></label>
+                <label>تاريخ النشاط<input type="date" id="admin-date"></label>
+                <label>الحالة<select id="admin-status">
                     <option value="">جميع الغرف</option><option value="live">النشطة</option>
                     <option value="past">السابقة</option><option value="blocked">المحظورة</option>
-                </select>
+                </select></label>
+                <button id="admin-reset">مسح الفلاتر</button>
             </nav>
             <div class="columns">
                 <aside><h2 id="admin-count">الغرف</h2><div id="admin-rooms"></div></aside>
-                <article id="admin-detail"></article>
+                <article>
+                    <section id="admin-watch" hidden>
+                        <div class="watch-bar">
+                            <strong id="admin-watch-name"></strong>
+                            <span>الميكروفون مغلق</span>
+                            <button id="admin-leave">إنهاء المشاهدة</button>
+                        </div>
+                        <div id="admin-screen"></div>
+                        <small id="admin-watch-note" role="status"></small>
+                    </section>
+                    <div id="admin-detail"></div>
+                </article>
             </div>
         </section>
     </main>
@@ -1219,6 +1298,110 @@
             return new Date(stamp - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         };
 
+        // The admin viewer follows the existing read-only snapshots. It never joins a PeerJS call.
+        const watchPanel = byId('admin-watch');
+        const screen = byId('admin-screen');
+        const watchNote = byId('admin-watch-note');
+        let watching;
+        let adminOffset = 0;
+
+        function stopWatching() {
+            const session = watching;
+            watching = null;
+            if (session) {
+                clearInterval(session.timer);
+                session.player?.destroy();
+            }
+            screen.replaceChildren();
+            watchPanel.hidden = true;
+            watchNote.textContent = '';
+        }
+
+        function syncViewer(session) {
+            if (watching !== session || !session.ready || !session.state) return;
+            const { player, state } = session;
+            const playing = state.action === 'play';
+            const elapsed = playing ? Math.max(0, Date.now() + adminOffset - state.timestamp) / 1000 : 0;
+            const time = Math.max(0, state.time + elapsed);
+            const duration = player.getDuration();
+            if (session.videoId !== state.videoId) {
+                session.videoId = state.videoId;
+                if (playing) player.loadVideoById(state.videoId, time);
+                else player.cueVideoById(state.videoId, time);
+                return;
+            }
+            const status = player.getPlayerState();
+            if (playing && duration && time >= duration) {
+                if (status === 1) player.pauseVideo();
+                return;
+            }
+            if (!playing && (status === 1 || status === 3)) player.pauseVideo();
+            if (status !== 3 && Math.abs(player.getCurrentTime() - time) > (playing ? 1.5 : 0.4)) {
+                player.seekTo(time, true);
+                if (!playing) player.pauseVideo();
+            }
+            if (playing && status !== 1 && status !== 3) player.playVideo();
+        }
+
+        function updateViewer(item) {
+            if (!watching) return;
+            if (!isAdmin() || !onAdminPage() || item?.key !== watching.key || item.status !== 'live') {
+                stopWatching();
+                return;
+            }
+            const state = item.room.videoState;
+            const removed = state && item.room.removed?.[state.videoId];
+            if (removed || !state || !/^[\w-]{11}$/.test(state.videoId) ||
+                !Number.isFinite(state.time) || !Number.isFinite(state.timestamp)) {
+                const key = watching.key;
+                stopWatching();
+                watching = { key };
+                watchPanel.hidden = false;
+                watchNote.textContent = removed ? 'أُخفي الفيديو من الغرفة' : 'في انتظار تشغيل فيديو';
+                return;
+            }
+            const session = watching;
+            session.state = state;
+            if (session.loading) return syncViewer(session);
+            session.loading = true;
+            watchNote.textContent = 'جارٍ تحميل الفيديو…';
+            youtubeReady.then(() => {
+                if (watching !== session) return;
+                const mount = add(screen, 'div', '');
+                session.player = new YT.Player(mount, {
+                    playerVars: { controls: 0, playsinline: 1, disablekb: 1, rel: 0 },
+                    events: {
+                        onReady(event) {
+                            if (watching !== session) return;
+                            event.target.mute();
+                            session.ready = true;
+                            watchNote.textContent = '';
+                            syncViewer(session);
+                            session.timer = setInterval(() => syncViewer(session), 2000);
+                        },
+                        onError() {
+                            if (watching === session) watchNote.textContent = 'تعذّر عرض هذا الفيديو داخل الموقع.';
+                        }
+                    }
+                });
+            });
+        }
+
+        function openViewer(key) {
+            if (!isAdmin() || !onAdminPage()) return;
+            stopWatching();
+            watching = { key };
+            selectedRoom = key;
+            watchPanel.hidden = false;
+            renderRooms();
+            watchPanel.scrollIntoView({ block: 'nearest' });
+        }
+
+        byId('admin-leave').onclick = () => {
+            stopWatching();
+            renderRooms();
+        };
+
         function route() {
             panel.hidden = !onAdminPage();
             document.body.classList.toggle('admin-mode', onAdminPage());
@@ -1226,6 +1409,9 @@
                 loginForm.hidden = true;
                 board.hidden = byId('admin-logout').hidden = false;
                 if (adminListeners.length) return;
+                adminListeners.push(onValue(ref(adminDb, '.info/serverTimeOffset'), snap => {
+                    adminOffset = snap.val() || 0;
+                }));
                 for (const path of ['calls', 'chats', 'videos', 'bans', 'users']) {
                     adminListeners.push(onValue(ref(adminDb, path), snap => {
                         records[path] = snap.val() || {};
@@ -1233,6 +1419,10 @@
                     }, () => errorBox.textContent = 'تعذّر قراءة السجلات. تحقق من قواعد قاعدة البيانات.'));
                 }
             } else {
+                stopWatching();
+                selectedRoom = null;
+                for (const metric of board.querySelectorAll('.metric strong')) metric.textContent = '0';
+                byId('admin-count').textContent = 'الغرف';
                 adminListeners.splice(0).forEach(stop => stop());
                 for (const key of Object.keys(records)) delete records[key];
                 rooms.replaceChildren();
@@ -1306,48 +1496,77 @@
             const filter = byId('admin-status').value;
             const matches = (...values) => values.join(' ').toLowerCase().includes(query);
             const matchesDate = item => !date || day(item.timestamp) === date;
-            const ids = new Set(['calls', 'videos', 'chats'].flatMap(path => Object.keys(records[path] || {})));
+            let total = 0, live = 0, messageCount = 0, videoCount = 0;
             const results = [];
-            for (const key of ids) {
+            for (const [key, chat] of Object.entries(records.chats || {})) {
+                const history = Object.values(chat || {}).filter(msg => typeof msg?.text === 'string' && msg.text.trim());
+                if (!history.length) continue;
                 const room = records.calls?.[key] || {};
                 const info = room.info || {};
                 const offline = records.users && info.peerId && !records.users[info.peerId] && !records.users[info.partnerPeer];
                 const status = room.blocked ? 'blocked' : room.active && !offline ? 'live' : 'past';
+                const archive = Object.entries(records.videos?.[key] || {});
+                total++;
+                if (status === 'live') live++;
+                messageCount += history.length;
+                videoCount += archive.length;
                 if (filter && status !== filter) continue;
                 const title = [info.name, info.partnerName].filter(Boolean).join(' · ') || key;
                 const wholeRoom = matches(key, title);
-                const messages = Object.values(records.chats?.[key] || {}).filter(msg =>
+                const messages = history.filter(msg =>
                     matchesDate(msg) && (wholeRoom || matches(msg.sender, msg.text)));
-                const videos = Object.entries(records.videos?.[key] || {}).filter(([, video]) =>
+                const videos = archive.filter(([, video]) =>
                     matchesDate(video) && (wholeRoom || matches(video.name, video.title, video.videoId, video.url)));
                 const roomMatches = wholeRoom && (matchesDate(info) || day(room.closedAt) === date);
                 if (!messages.length && !videos.length && !roomMatches) continue;
-                results.push({ key, room, info, title, status, messages, videos });
+                results.push({ key, room, info, title, status, messages, videos, history, archive });
+            }
+            byId('total-rooms').textContent = total;
+            byId('live-rooms').textContent = live;
+            byId('total-messages').textContent = messageCount;
+            byId('total-videos').textContent = videoCount;
+            for (const item of results) {
+                item.last = item.history.at(-1).timestamp || item.info.timestamp || 0;
             }
             results.sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') ||
-                (b.info.timestamp || 0) - (a.info.timestamp || 0));
+                b.last - a.last);
             const selected = results.find(item => item.key === selectedRoom) || results[0];
+            updateViewer(selected);
             selectedRoom = selected?.key;
+            if (watching) byId('admin-watch-name').textContent = 'مشاهدة خفية · ' + selected.title;
             byId('admin-count').textContent = 'الغرف (' + results.length + ')';
             rooms.replaceChildren();
             const labels = { live: 'نشطة', past: 'سابقة', blocked: 'محظورة' };
             for (const item of results) {
-                const button = add(rooms, 'button', item.title);
+                const row = add(rooms, 'div', '', item === selected ? 'room-row chosen' : 'room-row');
+                const button = add(row, 'button', item.title, 'choose');
                 button.setAttribute('aria-pressed', String(item === selected));
-                add(button, 'small', labels[item.status] + ' · ' + formatTime(item.info.timestamp), item.status);
+                add(button, 'small', labels[item.status] + ' · ' + item.history.length + ' رسالة', item.status);
+                add(button, 'small', formatTime(item.last));
+                if (item.status === 'live') {
+                    const spectate = add(row, 'button', 'دخول خفي', 'spectate');
+                    spectate.disabled = watching?.key === item.key;
+                    spectate.onclick = () => openViewer(item.key);
+                }
                 button.onclick = () => {
                     selectedRoom = item.key;
                     renderRooms();
                 };
             }
+            const positions = [...detail.querySelectorAll('.log')].map(log => log.scrollTop);
+            const sameRoom = detail.dataset.key === selected?.key;
             detail.replaceChildren();
-            if (!selected) return add(detail, 'p', 'لا توجد غرف مطابقة');
-            const { key, room, info, title, messages, videos } = selected;
+            detail.dataset.key = selected?.key || '';
+            if (!selected) return add(detail, 'p', 'لا توجد غرف مطابقة', 'card');
+            const { key, room, info, title } = selected;
+            const messages = watching ? selected.history : selected.messages;
+            const videos = watching ? selected.archive : selected.videos;
             const base = 'calls/' + key;
-            add(detail, 'h2', title);
-            add(detail, 'small', key).dir = 'ltr';
-            if (room.closedAt) add(detail, 'small', 'أغلقت في ' + formatTime(room.closedAt));
-            const buttons = add(detail, 'div', '', 'actions');
+            const summary = add(detail, 'section', '', 'card');
+            add(summary, 'h2', title);
+            add(summary, 'small', key).dir = 'ltr';
+            if (room.closedAt) add(summary, 'small', 'أغلقت في ' + formatTime(room.closedAt));
+            const buttons = add(summary, 'div', '', 'actions');
             const close = { [base + '/active']: false, [base + '/closedAt']: serverTimestamp() };
             if (room.active) control(buttons, 'إغلاق الغرفة', close);
             if (!room.blocked) control(buttons, 'حظر الغرفة', {
@@ -1361,8 +1580,12 @@
                     ...(room.active ? close : {})
                 });
             }
-            add(detail, 'h2', 'سجل الفيديو (' + videos.length + ')');
-            const videoLog = add(detail, 'div', '', 'log');
+            const logs = add(detail, 'div', '', 'logs');
+            const chatCard = add(logs, 'section', '', 'card');
+            const videoCard = add(logs, 'section', '', 'card');
+            add(videoCard, 'h2', 'سجل الفيديوهات (' + videos.length + ')');
+            if (!videos.length) add(videoCard, 'small', 'لا توجد فيديوهات مطابقة');
+            const videoLog = add(videoCard, 'div', '', 'log');
             for (const [id, video] of videos.reverse()) {
                 const row = add(videoLog, 'div', '', 'entry');
                 const link = add(row, 'a', video.title || video.videoId);
@@ -1377,15 +1600,25 @@
                     ['videos/' + key + '/' + id + '/status']: 'removed'
                 });
             }
-            add(detail, 'h2', 'الرسائل (' + messages.length + ')');
-            const chatLog = add(detail, 'div', '', 'log');
+            add(chatCard, 'h2', 'الرسائل (' + messages.length + ')');
+            if (!messages.length) add(chatCard, 'small', 'لا توجد رسائل مطابقة');
+            const chatLog = add(chatCard, 'div', '', 'log');
             for (const msg of messages.reverse()) {
                 const row = add(chatLog, 'div', '', 'entry');
                 add(row, 'small', msg.sender + ' · ' + formatTime(msg.timestamp));
-                add(row, 'p', msg.text);
+                add(row, 'p', msg.text).dir = 'auto';
+            }
+            if (sameRoom) {
+                chatLog.scrollTop = positions[0] || 0;
+                videoLog.scrollTop = positions[1] || 0;
             }
         }
-        for (const id of ['admin-query', 'admin-date', 'admin-status']) byId(id).oninput = renderRooms;
+        const filters = ['admin-query', 'admin-date', 'admin-status'].map(byId);
+        for (const filter of filters) filter.oninput = renderRooms;
+        byId('admin-reset').onclick = () => {
+            for (const filter of filters) filter.value = '';
+            renderRooms();
+        };
 
         let myId, myName, myAvatar = "https://api.dicebear.com/7.x/bottts/svg?seed=default";
         let my6DigitCode = "";
