@@ -1,0 +1,96 @@
+{
+  "rules": {
+    ".read": "auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2'",
+    ".write": false,
+    "online_presence": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
+      }
+    },
+    "users": {
+      "$peer": {
+        ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+        ".validate": "newData.hasChildren([\"name\",\"uid\",\"code\",\"avatar\"]) && newData.child('name').isString() && newData.child('name').val().length <= 15 && newData.child('avatar').isString()"
+      }
+    },
+    "codes": {
+      "$code": {
+        ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+        ".validate": "newData.hasChildren([\"name\",\"uid\",\"peerId\",\"avatar\"]) && newData.child('peerId').isString()"
+      }
+    },
+    "bans": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' && newData.exists()",
+        ".validate": "newData.hasChildren([\"timestamp\",\"name\",\"roomId\"])"
+      }
+    },
+    "calls": {
+      "$room": {
+        ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && !data.exists() && newData.exists() && $room.matches(/^[-a-zA-Z0-9_]{20}$/) && newData.child('active').val() === true && newData.child('info').exists() && !newData.hasChild('blocked') && !newData.hasChild('closedAt') && !newData.hasChild('removed') && !newData.hasChild('videoState') && !newData.hasChild('muted')",
+        "info": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists())",
+          ".validate": "newData.hasChildren([\"roomId\",\"name\",\"uid\",\"peerId\",\"partnerUid\",\"partnerName\",\"partnerPeer\",\"timestamp\"]) && newData.child('roomId').val() === $room && newData.child('uid').val() === auth.uid && newData.child('timestamp').val() === now && root.child('users').child(newData.child('peerId').val()).child('uid').val() === auth.uid && root.child('users').child(newData.child('peerId').val()).child('name').val() === newData.child('name').val() && root.child('users').child(newData.child('partnerPeer').val()).child('uid').val() === newData.child('partnerUid').val() && root.child('users').child(newData.child('partnerPeer').val()).child('name').val() === newData.child('partnerName').val() && !root.child('bans').child(newData.child('partnerUid').val()).exists()"
+        },
+        "active": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid)",
+          ".write": "(auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' || auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid)) && root.child('calls').child($room).child('active').val() === true && newData.val() === false"
+        },
+        "closedAt": {
+          ".write": "(auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' || auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid)) && root.child('calls').child($room).child('active').val() === true && newData.val() === now && !data.exists()"
+        },
+        "blocked": {
+          ".write": "auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' && newData.exists()",
+          ".validate": "newData.val() === true"
+        },
+        "removed": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists())",
+          "$video": {
+            ".write": "auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' && newData.exists()",
+            ".validate": "newData.child('status').val() === 'removed' && newData.child('timestamp').val() === now"
+          }
+        },
+        "muted": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists())",
+          "$peer": {
+            ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists()) && root.child('users').child($peer).child('uid').val() === auth.uid && newData.isBoolean()"
+          }
+        },
+        "videoState": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists())",
+          ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists()) && newData.exists()",
+          ".validate": "newData.child('roomId').val() === $room && newData.child('uid').val() === auth.uid && newData.child('timestamp').val() === now && ((root.child('calls').child($room).child('info').child('uid').val() === auth.uid && newData.child('name').val() === root.child('calls').child($room).child('info').child('name').val()) || (root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid && newData.child('name').val() === root.child('calls').child($room).child('info').child('partnerName').val())) && newData.child('videoId').isString() && newData.child('videoId').val().matches(/^[a-zA-Z0-9_-]{11}$/) && !root.child('calls').child($room).child('removed').child(newData.child('videoId').val()).exists() && (newData.child('action').val() === 'play' || newData.child('action').val() === 'pause') && newData.child('time').isNumber() && newData.child('time').val() >= 0"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "chats": {
+      "$room": {
+        ".read": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists())",
+        "$msg": {
+          ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists()) && !data.exists() && newData.exists()",
+          ".validate": "newData.child('roomId').val() === $room && newData.child('uid').val() === auth.uid && newData.child('timestamp').val() === now && ((root.child('calls').child($room).child('info').child('uid').val() === auth.uid && newData.child('sender').val() === root.child('calls').child($room).child('info').child('name').val()) || (root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid && newData.child('sender').val() === root.child('calls').child($room).child('info').child('partnerName').val())) && newData.child('text').isString() && newData.child('avatar').isString()"
+        }
+      }
+    },
+    "videos": {
+      "$room": {
+        "$entry": {
+          ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && (root.child('calls').child($room).child('info').child('uid').val() === auth.uid || root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid) && root.child('calls').child($room).child('active').val() === true && !root.child('calls').child($room).child('blocked').exists() && (root.child('users').child(root.child('calls').child($room).child('info').child('peerId').val()).exists() || root.child('users').child(root.child('calls').child($room).child('info').child('partnerPeer').val()).exists()) && !data.exists() && newData.exists() && !newData.hasChild('status') && newData.child('roomId').val() === $room && newData.child('uid').val() === auth.uid && newData.child('timestamp').val() === now && ((root.child('calls').child($room).child('info').child('uid').val() === auth.uid && newData.child('name').val() === root.child('calls').child($room).child('info').child('name').val()) || (root.child('calls').child($room).child('info').child('partnerUid').val() === auth.uid && newData.child('name').val() === root.child('calls').child($room).child('info').child('partnerName').val())) && newData.child('videoId').isString() && newData.child('videoId').val().matches(/^[a-zA-Z0-9_-]{11}$/) && !root.child('calls').child($room).child('removed').child(newData.child('videoId').val()).exists() && newData.child('url').val() === 'https://www.youtube.com/watch?v=' + newData.child('videoId').val() && newData.child('title').isString()",
+          "title": {
+            ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && data.exists() && data.parent().child('uid').val() === auth.uid && data.val() === data.parent().child('videoId').val() && newData.isString()"
+          },
+          "status": {
+            ".write": "auth != null && auth.uid === 'jPrXBapotEZ6esO1oap428TCrWs2' && data.parent().exists() && newData.val() === 'removed'"
+          }
+        }
+      }
+    }
+  }
+}
