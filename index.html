@@ -1116,7 +1116,7 @@
     <!-- FUNCTIONAL SCRIPT MODULE -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
-        import { getDatabase, ref, set, onValue, onDisconnect, update, remove, get, push } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-database.js";
+        import { getDatabase, ref, set, onValue, onDisconnect, update, remove, get, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-database.js";
 
         const firebaseConfig = { databaseURL: "https://my-house-672f0-default-rtdb.firebaseio.com/" };
         const app = initializeApp(firebaseConfig);
@@ -1125,21 +1125,50 @@
         let myId, myName, myAvatar = "https://api.dicebear.com/7.x/bottts/svg?seed=default";
         let my6DigitCode = "";
         let peer, localStream, currentCall, partnerId = null;
-        let ytPlayer = null;
-        let ignoreNextStateChange = false; 
-        let lastActionSent = null;
-        let searchedPartner = null; 
-        let callRejectedListener = null;
+        let searchedPartner = null;
+        let roomId, videoSync, voiceFrame;
+        const subscriptions = [];
+        const audio = document.getElementById('remote-audio');
+        let serverOffset = 0;
+        onValue(ref(db, '.info/serverTimeOffset'), snap => {
+            serverOffset = snap.val() || 0;
+        });
+
         let donationAmount = "3.00"; 
         let audioContext, localAnalyser, remoteAnalyser;
         let isMuted = false;
 
-        lucide.createIcons();
+        window.lucide?.createIcons();
 
         // Active Online Presence Counter Tracking
         const activePresenceRef = push(ref(db, 'online_presence'));
-        set(activePresenceRef, true);
-        onDisconnect(activePresenceRef).remove();
+        let connected = false;
+        async function registerPresence() {
+            if (!connected) return;
+            try {
+                await onDisconnect(activePresenceRef).remove();
+                await set(activePresenceRef, true);
+                if (!myId) return;
+                const user = 'users/' + myId;
+                const code = 'codes/' + my6DigitCode;
+                await Promise.all([onDisconnect(ref(db, user)).remove(), onDisconnect(ref(db, code)).remove()]);
+                if (!connected || user !== 'users/' + myId) return;
+                await update(ref(db), {
+                    [user]: { name: myName, avatar: myAvatar, code: my6DigitCode },
+                    [code]: { peerId: myId, name: myName, avatar: myAvatar }
+                });
+            } catch (error) {
+                showToast('Unable to register online presence.', 'danger');
+                console.error(error);
+            }
+        }
+        onValue(ref(db, '.info/connected'), snap => {
+            connected = snap.val() === true;
+            if (connected) {
+                registerPresence();
+                videoSync?.restore();
+            }
+        });
 
         onValue(ref(db, 'online_presence'), (snapshot) => {
             const count = snapshot.exists() ? Object.keys(snapshot.val()).length : 1;
@@ -1201,7 +1230,7 @@
             if (type === 'danger') iconName = 'alert-triangle';
             toast.innerHTML = `<i data-lucide="${iconName}"></i><span>${sanitizeInput(message)}</span>`;
             container.appendChild(toast);
-            lucide.createIcons();
+            window.lucide?.createIcons();
             setTimeout(() => { toast.remove(); }, 3000);
         }
 
@@ -1256,7 +1285,7 @@
             donationAmount = (!isNaN(parsedVal) && parsedVal > 0) ? parsedVal.toFixed(2) : "1.00";
         });
 
-        paypal.Buttons({
+        window.paypal?.Buttons({
             style: { layout: 'vertical', color: 'gold', shape: 'rect', height: 38 },
             createOrder: function(data, actions) {
                 return actions.order.create({
@@ -1284,32 +1313,55 @@
 
         // Room Authentication
         document.getElementById('btn-join').addEventListener('click', async () => {
-            myName = sanitizeInput(document.getElementById('username').value);
+            myName = document.getElementById('username').value.trim();
             if(!myName || myName.length < 2) return showToast("Please write a valid nickname!", "danger");
 
+            const join = document.getElementById('btn-join');
+            if (join.disabled) return;
+            join.disabled = true;
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             } catch (err) {
+                join.disabled = false;
                 showToast("Microphone access is mandatory for call synchronizations!", "danger");
                 return;
             }
 
-            peer = new Peer({
-                config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+            peer = new Peer();
+            let retry;
+            function reconnect() {
+                clearTimeout(retry);
+                if (peer.destroyed || !peer.disconnected || !navigator.onLine) return;
+                peer.reconnect();
+            }
+            peer.on('disconnected', () => {
+                clearTimeout(retry);
+                retry = setTimeout(reconnect, 2500);
             });
-            
-            peer.on('open', async (id) => {
+            window.addEventListener('online', reconnect);
+            peer.on('error', error => {
+                showToast(error.message, 'danger');
+                if (error.type === 'peer-unavailable' || peer.destroyed) endCallInterface();
+                if (peer.destroyed || !myId) {
+                    clearTimeout(retry);
+                    window.removeEventListener('online', reconnect);
+                    peer.destroy();
+                    localStream.getTracks().forEach(track => track.stop());
+                    if (myId) {
+                        remove(ref(db, 'users/' + myId));
+                        remove(ref(db, 'codes/' + my6DigitCode));
+                    }
+                    myId = null;
+                    join.disabled = false;
+                    document.getElementById('login-screen').style.display = '';
+                    document.getElementById('app-screen').style.display = 'none';
+                }
+            });
+            peer.on('open', id => {
+                if (myId) return;
                 myId = id;
                 my6DigitCode = Math.floor(100000 + Math.random() * 900000).toString();
-
-                const userRef = ref(db, 'users/' + myId);
-                const codeRef = ref(db, 'codes/' + my6DigitCode);
-
-                await set(userRef, { name: myName, avatar: myAvatar, code: my6DigitCode });
-                await set(codeRef, { peerId: myId, name: myName, avatar: myAvatar });
-
-                onDisconnect(userRef).remove();
-                onDisconnect(codeRef).remove();
+                registerPresence();
 
                 document.getElementById('my-6digit-code').innerText = my6DigitCode.slice(0, 3) + ' ' + my6DigitCode.slice(3, 6);
                 document.getElementById('login-screen').style.display = 'none';
@@ -1352,7 +1404,7 @@
             document.getElementById('avatar-remote-user').src = partnerAvatar || "https://api.dicebear.com/7.x/bottts/svg?seed=partner";
             document.getElementById('name-remote-user').innerText = partnerName || "Partner";
 
-            lucide.createIcons();
+            window.lucide?.createIcons();
         }
 
         function setupAudioDetectors(remoteStream) {
@@ -1409,7 +1461,7 @@
                         if (remoteStatus) remoteStatus.innerText = "Connected";
                     }
 
-                    requestAnimationFrame(checkVoiceLevels);
+                    voiceFrame = requestAnimationFrame(checkVoiceLevels);
                 };
 
                 checkVoiceLevels();
@@ -1418,279 +1470,307 @@
             }
         }
 
-        function startCall(targetId, targetName, targetAvatar) {
-            partnerId = targetId;
-            document.getElementById('btn-accept').style.display = 'none';
-            document.getElementById('cinema-room').style.display = 'none';
-            document.getElementById('btn-toggle-chat').style.display = 'none';
-            document.getElementById('calling-state-view').style.display = 'flex';
-            document.getElementById('call-screen').style.display = 'flex';
+        function resumeAudio() {
+            if (audio.srcObject && audio.paused) audio.play().catch(() => {});
+            if (audioContext && audioContext.state !== 'running') audioContext.resume().catch(() => {});
+        }
+        document.addEventListener('click', resumeAudio);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                resumeAudio();
+                videoSync?.restore();
+            }
+        });
 
-            setupVoiceProfilesUI(targetName, targetAvatar);
-
-            currentCall = peer.call(targetId, localStream);
-            handleCallStreams(currentCall);
-
-            const rejectRef = ref(db, `calls/${myId}_${partnerId}/rejected`);
-            set(rejectRef, false);
-            
-            callRejectedListener = onValue(rejectRef, (snapshot) => {
-                if (snapshot.exists() && snapshot.val() === true) {
-                    showToast("Partner rejected the call.", "danger");
-                    if(currentCall) currentCall.close();
-                    endCallInterface();
+        let requestingMic = false;
+        async function prepareMic(expectedCall) {
+            if (requestingMic) return false;
+            requestingMic = true;
+            try {
+                if (!localStream?.getAudioTracks().some(track => track.readyState === 'live')) {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    if (currentCall !== expectedCall || !peer.open) {
+                        stream.getTracks().forEach(track => track.stop());
+                        return false;
+                    }
+                    localStream = stream;
                 }
-            });
+                localStream.getAudioTracks().forEach(track => track.enabled = !isMuted);
+                return true;
+            } catch {
+                showToast('Microphone unavailable.', 'danger');
+                return false;
+            } finally {
+                requestingMic = false;
+            }
+        }
 
-            setupCinemaSync();
-            setupChatSync();
-            setupMuteStateSync();
+        async function startCall(targetId, targetName, targetAvatar) {
+            if (currentCall || !peer.open || !await prepareMic(currentCall) || currentCall) return;
+            const key = push(ref(db, 'calls')).key;
+            const call = peer.call(targetId, localStream, { metadata: { room: key } });
+            if (!call) return showToast('Could not start call.', 'danger');
+            setupVoiceProfilesUI(targetName, targetAvatar);
+            document.getElementById('call-user-name').innerText = targetName;
+            set(ref(db, 'calls/' + key + '/active'), true).catch(() => {
+                if (currentCall === call) endCallInterface();
+            });
+            bindCall(call, key, false);
         }
 
         function listenForIncomingCalls() {
-            peer.on('call', (incomingCall) => {
-                currentCall = incomingCall;
-                partnerId = incomingCall.peer;
-                
-                onValue(ref(db, 'users/' + partnerId), (snapshot) => {
-                    const caller = snapshot.val();
-                    if (caller) {
-                        document.getElementById('call-user-name').innerText = caller.name;
-                        setupVoiceProfilesUI(caller.name, caller.avatar);
-                    }
-                }, { onlyOnce: true });
-
-                document.getElementById('btn-accept').style.display = 'inline-flex';
-                document.getElementById('cinema-room').style.display = 'none';
-                document.getElementById('btn-toggle-chat').style.display = 'none';
-                document.getElementById('calling-state-view').style.display = 'flex';
-                document.getElementById('call-screen').style.display = 'flex';
-
-                document.getElementById('btn-accept').onclick = () => {
-                    currentCall.answer(localStream);
-                    document.getElementById('btn-accept').style.display = 'none';
-                    handleCallStreams(currentCall);
-                    setupCinemaSync();
-                    setupChatSync();
-                    setupMuteStateSync();
-                };
-            });
-        }
-
-        // YouTube Control APIs
-        function initYoutubePlayer(videoId = 'dQw4w9WgXcQ') {
-            if (ytPlayer) {
-                try { ytPlayer.destroy(); } catch(e) {}
-            }
-            ytPlayer = new YT.Player('player', {
-                videoId: videoId,
-                playerVars: {
-                    'autoplay': 0,
-                    'controls': 1,
-                    'rel': 0,
-                    'showinfo': 0,
-                    'iv_load_policy': 3,
-                    'playsinline': 1
-                },
-                events: {
-                    'onStateChange': onPlayerStateChange
+            peer.on('call', call => {
+                const key = call.metadata?.room;
+                if (typeof key !== 'string' || !/^[-\w]{20}$/.test(key)) return call.close();
+                if (currentCall) {
+                    set(ref(db, 'calls/' + key + '/active'), false);
+                    return call.close();
                 }
+                bindCall(call, key, true);
+                document.getElementById('call-user-name').innerText = 'Partner';
+                get(ref(db, 'users/' + call.peer)).then(snapshot => {
+                    if (currentCall !== call || !snapshot.exists()) return;
+                    const caller = snapshot.val();
+                    document.getElementById('call-user-name').innerText = caller.name;
+                    setupVoiceProfilesUI(caller.name, caller.avatar);
+                }).catch(console.error);
             });
         }
 
-        function onPlayerStateChange(event) {
-            if (ignoreNextStateChange || !partnerId) return;
+        function bindCall(call, key, incoming) {
+            currentCall = call;
+            partnerId = call.peer;
+            roomId = key;
+            const accept = document.getElementById('btn-accept');
+            accept.style.display = incoming ? 'inline-flex' : 'none';
+            accept.onclick = async () => {
+                if (!await prepareMic(call) || currentCall !== call) return;
+                accept.style.display = 'none';
+                call.answer(localStream);
+            };
+            btnToggleChat.style.display = 'none';
+            document.getElementById('calling-state-view').style.display = 'flex';
+            document.getElementById('call-screen').style.display = 'flex';
+            const finish = () => {
+                if (call === currentCall) endCallInterface();
+            };
+            call.on('close', finish);
+            call.on('error', finish);
+            const room = 'calls/' + key;
+            let active = false;
+            subscriptions.push(onValue(ref(db, room + '/active'), snapshot => {
+                if (snapshot.val() === false || (active && !snapshot.exists())) finish();
+                active = snapshot.val() === true;
+            }, finish));
+            call.on('stream', stream => {
+                if (currentCall !== call || audio.srcObject === stream) return;
+                audio.srcObject = stream;
+                resumeAudio();
+                cancelAnimationFrame(voiceFrame);
+                setupAudioDetectors(stream);
+                if (videoSync) return;
+                showToast('Connected to Voice & Cinema!', 'success');
+                document.getElementById('calling-state-view').style.display = 'none';
+                document.getElementById('cinema-room').style.display = 'block';
+                btnToggleChat.style.display = 'flex';
+                videoSync = setupCinemaSync(room);
+                setupChatSync(key);
+                set(ref(db, room + '/muted/' + myId), isMuted);
+                subscriptions.push(onValue(ref(db, room + '/muted/' + partnerId), snap => {
+                    document.getElementById('card-remote-user').classList.toggle('muted', snap.val() === true);
+                }));
+            });
+        }
 
-            const state = event.data;
-            const currentTime = ytPlayer.getCurrentTime();
+        const youtubeReady = new Promise(resolve => {
+            if (window.YT?.Player) resolve();
+            else window.onYouTubeIframeAPIReady = () => resolve();
+        });
 
-            if (state === YT.PlayerState.PLAYING) {
-                if (lastActionSent === 'play' && Math.abs(currentTime - ytPlayer.getCurrentTime()) < 1.5) return;
-                lastActionSent = 'play';
-                const videoState = { action: 'play', time: currentTime, timestamp: Date.now() };
-                update(ref(db, `calls/${myId}_${partnerId}/videoState`), videoState);
-                update(ref(db, `calls/${partnerId}_${myId}/videoState`), videoState);
-            } 
-            else if (state === YT.PlayerState.PAUSED) {
-                if (lastActionSent === 'pause') return;
-                lastActionSent = 'pause';
-                const videoState = { action: 'pause', time: currentTime, timestamp: Date.now() };
-                update(ref(db, `calls/${myId}_${partnerId}/videoState`), videoState);
-                update(ref(db, `calls/${partnerId}_${myId}/videoState`), videoState);
+        function setupCinemaSync(room) {
+            const stateRef = ref(db, room + '/videoState');
+            let player, ready = false, closed = false, timer;
+            let latest, pending, previous;
+            let videoId = 'dQw4w9WgXcQ';
+            const now = () => Date.now() + serverOffset;
+            function position(state) {
+                const elapsed = state.action === 'play' ? Math.max(0, now() - state.timestamp) / 1000 : 0;
+                return state.time + elapsed;
             }
+
+            function restore() {
+                if (!ready || !latest || closed) return;
+                const time = position(latest);
+                const playing = latest.action === 'play';
+                pending = { playing, until: Date.now() + 4000 };
+                previous = null;
+                if (videoId !== latest.videoId) {
+                    videoId = latest.videoId;
+                    if (playing) player.loadVideoById(videoId, time);
+                    else player.cueVideoById(videoId, time);
+                    return;
+                }
+                const state = player.getPlayerState();
+                if (!playing && state !== 2) player.pauseVideo();
+                if (Math.abs(player.getCurrentTime() - time) > 0.35) player.seekTo(time, true);
+                if (playing && state !== 1) player.playVideo();
+            }
+
+            function publish(id, action, time) {
+                if (!connected) return;
+                latest = { videoId: id, action, time, sender: myId, timestamp: now() };
+                set(stateRef, { ...latest, timestamp: serverTimestamp() }).catch(() => {
+                    showToast('Video sync failed.', 'danger');
+                });
+            }
+
+            function sample() {
+                if (!ready || closed || document.hidden) return;
+                const state = player.getPlayerState();
+                if (![0, 1, 2, 5].includes(state)) return;
+                const playing = state === 1;
+                const time = player.getCurrentTime();
+                if (!Number.isFinite(time)) return;
+                const current = { action: playing ? 'play' : 'pause', time, timestamp: now() };
+                if (pending) {
+                    if (Date.now() < pending.until && (playing !== pending.playing ||
+                        Math.abs(time - position(latest)) > 1)) return;
+                    pending = null;
+                    previous = current;
+                    return;
+                }
+                if (state === 5 || !connected) return;
+                if (previous && previous.action === current.action && Math.abs(position(previous) - time) < 0.65) {
+                    previous = current;
+                    return;
+                }
+                previous = current;
+                publish(videoId, current.action, time);
+            }
+
+            subscriptions.push(onValue(stateRef, snapshot => {
+                const data = snapshot.val();
+                if (!data || !/^[\w-]{11}$/.test(data.videoId) || !Number.isFinite(data.time) ||
+                    !Number.isFinite(data.timestamp) || !['play', 'pause'].includes(data.action)) return;
+                latest = data;
+                if (data.sender !== myId) restore();
+            }));
+            youtubeReady.then(() => {
+                if (closed) return;
+                player = new YT.Player('player', {
+                    videoId,
+                    playerVars: { autoplay: 0, controls: 1, rel: 0, iv_load_policy: 3, playsinline: 1 },
+                    events: {
+                        onReady() {
+                            if (closed) return;
+                            ready = true;
+                            restore();
+                            timer = setInterval(sample, 300);
+                        },
+                        onStateChange: sample
+                    }
+                });
+            });
+            subscriptions.push(() => {
+                closed = true;
+                clearInterval(timer);
+                player?.destroy();
+                const placeholder = document.createElement('div');
+                placeholder.id = 'player';
+                document.getElementById('video-container').replaceChildren(placeholder);
+            });
+            return {
+                restore,
+                load(id) {
+                    if (!connected) return;
+                    publish(id, 'play', 0);
+                    restore();
+                }
+            };
         }
 
         document.getElementById('btn-load-video').addEventListener('click', () => {
-            const urlValue = document.getElementById('video-url').value;
-            const videoId = extractYoutubeId(urlValue);
-            if (!videoId) return showToast("Invalid YouTube URL!", "danger");
-            triggerVideoChange(videoId);
+            const id = extractYoutubeId(document.getElementById('video-url').value.trim());
+            if (!id || !/^[\w-]{11}$/.test(id)) return showToast('Invalid YouTube URL!', 'danger');
+            videoSync?.load(id);
         });
 
-        function triggerVideoChange(videoId) {
-            if (!partnerId) return;
-            const videoData = { videoId: videoId, action: 'load', time: 0, timestamp: Date.now() };
-            set(ref(db, `calls/${myId}_${partnerId}/videoState`), videoData);
-            set(ref(db, `calls/${partnerId}_${myId}/videoState`), videoData);
-        }
-
-        // Real-time synchronization listeners
-        function setupCinemaSync() {
-            initYoutubePlayer();
-
-            const listenSync = (callKey) => {
-                onValue(ref(db, `calls/${callKey}/videoState`), (snapshot) => {
-                    if (!snapshot.exists() || !ytPlayer || typeof ytPlayer.getPlayerState !== 'function') return;
-                    const data = snapshot.val();
-                    ignoreNextStateChange = true;
-
-                    if (data.action === 'load') {
-                        ytPlayer.loadVideoById(data.videoId, 0);
-                        setTimeout(() => { ignoreNextStateChange = false; }, 1000);
-                        return;
-                    }
-
-                    const localTime = ytPlayer.getCurrentTime();
-                    const diff = Math.abs(localTime - data.time);
-
-                    if (data.action === 'play') {
-                        if (diff > 1.5) ytPlayer.seekTo(data.time, true);
-                        if (ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) ytPlayer.playVideo();
-                    } else if (data.action === 'pause') {
-                        if (ytPlayer.getPlayerState() !== YT.PlayerState.PAUSED) ytPlayer.pauseVideo();
-                        if (diff > 1.5) ytPlayer.seekTo(data.time, true);
-                    }
-                    setTimeout(() => { ignoreNextStateChange = false; }, 500);
-                });
-            };
-            listenSync(`${myId}_${partnerId}`);
-        }
-
+        const input = document.getElementById('chat-input');
+        const chatBox = document.getElementById('chat-box');
         document.getElementById('btn-send-msg').addEventListener('click', sendChatMessage);
-        document.getElementById('chat-input').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') sendChatMessage();
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing && !event.repeat) sendChatMessage();
         });
 
         async function sendChatMessage() {
-            const text = sanitizeInput(document.getElementById('chat-input').value);
-            if (!text || !partnerId) return;
-
-            const chatRef = ref(db, `chats/${myId}_${partnerId}`);
-            const chatPartnerRef = ref(db, `chats/${partnerId}_${myId}`);
-            
-            const msgData = {
-                sender: myName,
-                avatar: myAvatar,
-                text: text,
-                timestamp: Date.now()
-            };
-
-            await push(chatRef, msgData);
-            await push(chatPartnerRef, msgData);
-
-            document.getElementById('chat-input').value = '';
+            const text = input.value.trim();
+            const key = roomId;
+            if (!text || !key) return;
+            input.value = '';
+            try {
+                await push(ref(db, 'chats/' + key), {
+                    sender: myName, avatar: myAvatar, text, timestamp: serverTimestamp()
+                });
+            } catch (error) {
+                if (key !== roomId) return;
+                if (!input.value) input.value = text;
+                showToast('Message could not be sent.', 'danger');
+            }
         }
 
-        function setupChatSync() {
-            const chatBox = document.getElementById('chat-box');
-            chatBox.innerHTML = ''; 
-            
-            const chatRef = ref(db, `chats/${myId}_${partnerId}`);
-            onValue(chatRef, (snapshot) => {
-                if (!snapshot.exists()) return;
-                chatBox.innerHTML = '';
-                snapshot.forEach((child) => {
+        function setupChatSync(key) {
+            subscriptions.push(onValue(ref(db, 'chats/' + key), snapshot => {
+                chatBox.replaceChildren();
+                snapshot.forEach(child => {
                     const msg = child.val();
-                    const msgDiv = document.createElement('div');
-                    msgDiv.className = 'chat-msg';
-                    msgDiv.innerHTML = `
-                        <img src="${msg.avatar}" alt="">
-                        <div class="chat-msg-body">
-                            <div class="chat-msg-name">${msg.sender}</div>
-                            <div style="font-weight: 700;">${msg.text}</div>
-                        </div>
-                    `;
-                    chatBox.appendChild(msgDiv);
+                    const row = document.createElement('div');
+                    row.className = 'chat-msg';
+                    row.innerHTML = '<img alt=""><div class="chat-msg-body"><div class="chat-msg-name"></div><div style="font-weight: 700;"></div></div>';
+                    row.firstChild.src = msg.avatar;
+                    row.lastChild.firstChild.textContent = msg.sender;
+                    row.lastChild.lastChild.textContent = msg.text;
+                    chatBox.appendChild(row);
                 });
                 chatBox.scrollTop = chatBox.scrollHeight;
-            });
+            }));
         }
 
-        // Realtime Mute Synchronization between peers
-        function setupMuteStateSync() {
-            if (!partnerId) return;
-
-            // Remote Mute Listener
-            onValue(ref(db, `calls/${partnerId}_${myId}/muted`), (snapshot) => {
-                const remoteCard = document.getElementById('card-remote-user');
-                if (snapshot.exists() && snapshot.val() === true) {
-                    remoteCard.classList.add('muted');
-                } else {
-                    remoteCard.classList.remove('muted');
-                }
-            });
-        }
-
-        function handleCallStreams(call) {
-            call.on('stream', (remoteStream) => {
-                showToast("Connected to Voice & Cinema!", "success");
-                document.getElementById('calling-state-view').style.display = 'none';
-                document.getElementById('cinema-room').style.display = 'block';
-                document.getElementById('btn-toggle-chat').style.display = 'flex';
-                
-                document.getElementById('remote-audio').srcObject = remoteStream;
-
-                setupAudioDetectors(remoteStream);
-            });
-
-            call.on('close', () => {
-                showToast("Current session ended.", "danger");
-                endCallInterface();
-            });
-        }
-
-        document.getElementById('btn-hangup').addEventListener('click', async () => {
-            if (partnerId) {
-                await set(ref(db, `calls/${partnerId}_${myId}/rejected`), true);
-                remove(ref(db, `calls/${myId}_${partnerId}`));
-                remove(ref(db, `chats/${myId}_${partnerId}`));
-            }
-            if(currentCall) currentCall.close();
-            endCallInterface();
-        });
-
+        document.getElementById('btn-hangup').addEventListener('click', endCallInterface);
         function endCallInterface() {
-            if (callRejectedListener) { callRejectedListener(); callRejectedListener = null; }
+            if (!currentCall) return;
+            const call = currentCall;
+            currentCall = null;
+            partnerId = null;
+            subscriptions.splice(0).forEach(stop => stop());
+            videoSync = null;
+            call.close();
+            localStream.getTracks().forEach(track => track.stop());
+            update(ref(db), { ['calls/' + roomId]: null, ['chats/' + roomId]: null }).catch(console.error);
+            roomId = null;
+            cancelAnimationFrame(voiceFrame);
+            audioContext?.close().catch(console.error);
+            audioContext = null;
+            audio.srcObject = null;
+            document.getElementById('btn-accept').onclick = null;
             document.getElementById('call-screen').style.display = 'none';
             document.getElementById('cinema-room').style.display = 'none';
-            document.getElementById('btn-toggle-chat').style.display = 'none';
+            btnToggleChat.style.display = 'none';
             chatDrawer.classList.remove('open');
             btnToggleChat.classList.remove('active');
-            document.getElementById('remote-audio').srcObject = null;
-            if (ytPlayer && typeof ytPlayer.stopVideo === 'function') {
-                ytPlayer.stopVideo();
-            }
-            partnerId = null;
+            chatBox.replaceChildren();
+            input.value = '';
+            document.getElementById('card-remote-user').classList.remove('muted', 'speaking');
+            document.getElementById('card-local-user').classList.remove('speaking');
         }
 
         document.getElementById('btn-mute').addEventListener('click', () => {
             isMuted = !isMuted;
-            localStream.getAudioTracks()[0].enabled = !isMuted;
+            localStream.getAudioTracks().forEach(track => track.enabled = !isMuted);
             document.getElementById('btn-mute').classList.toggle('active', isMuted);
-            
-            // Local visual badge update
-            const localCard = document.getElementById('card-local-user');
-            if (isMuted) {
-                localCard.classList.add('muted');
-            } else {
-                localCard.classList.remove('muted');
-            }
-
-            // Sync Mute state to Firebase Database for partner visibility
-            if (partnerId) {
-                set(ref(db, `calls/${myId}_${partnerId}/muted`), isMuted);
-            }
+            document.getElementById('card-local-user').classList.toggle('muted', isMuted);
+            if (roomId) set(ref(db, 'calls/' + roomId + '/muted/' + myId), isMuted);
         });
+
     </script>
 </body>
 </html>
